@@ -15,6 +15,7 @@ export const localizedRoutePairs = {
   realEstate: { en: "/real-estate", es: "/es/real-estate" },
   contact: { en: "/contact", es: "/es/contact" },
   calculator: { en: "/calculator", es: "/es/calculator" },
+  secondLien: { en: "/calculator/second-lien", es: "/es/calculator/second-lien" },
   privacy: { en: "/privacy-policy", es: "/es/privacy-policy" },
   loan: { en: "/loan", es: "/es/loan" },
   openHouse: { en: "/landing/open-house", es: "/es/landing/open-house" },

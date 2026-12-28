@@ -3,6 +3,7 @@ import { client } from '@/lib/sanityClient';
 import { howItWorksQuery } from '@/lib/queries';
 import CalculatorTabs from './CalculatorTabs';
 import { localizedAlternates } from '@/lib/i18n/config';
+import { resultsEmailEnabled } from '@/lib/resultsEmail';
 
 const TITLE = "Mortgage Calculator | Joshua Lopez";
 const DESCRIPTION =
@@ -28,19 +29,28 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function CalculatorPage() {
-  const rentVsOwnContent = await client.fetch(howItWorksQuery, {
-    slug: "rent-vs-own-info",
-  });
+// The explainer text is optional: if Sanity is unreachable, the calculators
+// still load without it.
+async function fetchHowItWorks(slug: string) {
+  try {
+    return await client.fetch(howItWorksQuery, { slug });
+  } catch {
+    console.error(`Could not load calculator explainer: ${slug}`);
+    return null;
+  }
+}
 
-  const fhaVsConventionalContent = await client.fetch(howItWorksQuery, {
-    slug: "fha-vs-conventional-info",
-  });
+export default async function CalculatorPage() {
+  const [rentVsOwnContent, fhaVsConventionalContent] = await Promise.all([
+    fetchHowItWorks("rent-vs-own-info"),
+    fetchHowItWorks("fha-vs-conventional-info"),
+  ]);
 
   return (
     <div className="flex flex-col items-center mt-10">
       <CalculatorTabs
         locale="en"
+        emailEnabled={resultsEmailEnabled()}
         howItWorksContent={{
           rent: rentVsOwnContent,
           comparison: fhaVsConventionalContent,

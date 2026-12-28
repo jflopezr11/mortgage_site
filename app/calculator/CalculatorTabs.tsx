@@ -5,17 +5,20 @@ import MortgageCalculator from './MortgageCalculator';
 import AffordabilityCalculator from './AffordabilityCalculator';
 import RentVsOwn from '@/components/RentVsOwnCalculator';
 import FHAVsCon from './FhaVsConventionalCalculator';
+import SecondLienSection from './SecondLienSection';
 import type { Locale } from '@/lib/i18n/config';
 
 export default function CalculatorTabs({
   howItWorksContent,
   locale = 'en',
+  emailEnabled = false,
 }: {
   howItWorksContent: {
     rent?: any;
     comparison?: any;
   };
   locale?: Locale;
+  emailEnabled?: boolean;
 }) {
   const [activeTab, setActiveTab] = useState('mortgage');
 
@@ -59,6 +62,13 @@ export default function CalculatorTabs({
         >
           {locale === 'es' ? 'Préstamo FHA vs. convencional' : 'FHA Vs. Conventional Loan'}
         </button>
+        <button
+          onClick={() => handleTabClick('second-lien')}
+          className={`p-3 ${activeTab === 'second-lien' ? 'bg-blue-500 text-white' : 'bg-gray-300'
+            }`}
+        >
+          {locale === 'es' ? 'Calculadora de segundo gravamen' : 'Second Lien Calculator'}
+        </button>
       </div>
 
       {/* Render tab content */}
@@ -66,6 +76,7 @@ export default function CalculatorTabs({
       {activeTab === 'affordability' && <AffordabilityCalculator locale={locale} />}
       {activeTab === 'rent' && <RentVsOwn locale={locale} howItWorksContent={howItWorksContent.rent} />}
       {activeTab === 'comparison' && <FHAVsCon locale={locale} howItWorksContent={howItWorksContent.comparison} />}
+      {activeTab === 'second-lien' && <SecondLienSection locale={locale} emailEnabled={emailEnabled} />}
     </div>
   );
 }
