@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import MortgageCalculator from './MortgageCalculator';
 import AffordabilityCalculator from './AffordabilityCalculator';
 import RentVsOwn from '@/components/RentVsOwnCalculator';
 import FHAVsCon from './FhaVsConventionalCalculator';
 import SecondLienSection from './SecondLienSection';
+import type { SecondLienDraft } from './SecondLienCalculator';
 import type { Locale } from '@/lib/i18n/config';
 
 export default function CalculatorTabs({
@@ -21,6 +22,7 @@ export default function CalculatorTabs({
   emailEnabled?: boolean;
 }) {
   const [activeTab, setActiveTab] = useState('mortgage');
+  const secondLienDraft = useRef<SecondLienDraft | null>(null);
 
   const handleTabClick = (tab: string) => {
     setActiveTab(tab);
@@ -76,7 +78,7 @@ export default function CalculatorTabs({
       {activeTab === 'affordability' && <AffordabilityCalculator locale={locale} />}
       {activeTab === 'rent' && <RentVsOwn locale={locale} howItWorksContent={howItWorksContent.rent} />}
       {activeTab === 'comparison' && <FHAVsCon locale={locale} howItWorksContent={howItWorksContent.comparison} />}
-      {activeTab === 'second-lien' && <SecondLienSection locale={locale} emailEnabled={emailEnabled} />}
+      {activeTab === 'second-lien' && <SecondLienSection locale={locale} emailEnabled={emailEnabled} draftRef={secondLienDraft} />}
     </div>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
 
-import { Component, type ReactNode } from "react";
+import { Component, type MutableRefObject, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { localizedPath, type Locale } from "@/lib/i18n/config";
+import type { SecondLienDraft } from "./SecondLienCalculator";
 
 // Loaded on demand and wrapped in its own error boundary: if anything in this
 // calculator fails, only this section shows a message and the page keeps working.
@@ -27,11 +28,14 @@ export default function SecondLienSection({
   locale = "en",
   emailEnabled = false,
   standalone = false,
+  draftRef,
 }: {
   locale?: Locale;
   emailEnabled?: boolean;
   /** True on the calculator's own page, where its title is the page heading. */
   standalone?: boolean;
+  /** Lets the tabbed page keep the visitor's entries while another tab is open. */
+  draftRef?: MutableRefObject<SecondLienDraft | null>;
 }) {
   const es = locale === "es";
   return (
@@ -45,7 +49,7 @@ export default function SecondLienSection({
         </div>
       }
     >
-      <SecondLienCalculator locale={locale} emailEnabled={emailEnabled} standalone={standalone} />
+      <SecondLienCalculator locale={locale} emailEnabled={emailEnabled} standalone={standalone} draftRef={draftRef} />
     </SectionErrorBoundary>
   );
 }

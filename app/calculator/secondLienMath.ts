@@ -43,9 +43,9 @@ export const MAX_COMBINED_LTV: Record<ProductId, number> = {
   secondMortgage: 85,
   homeEquityLoan: 85,
   heloc: 85,
-  hei: 80,
-  cashOut: 80,
-  firstLienHeloc: 80,
+  hei: 85,
+  cashOut: 85,
+  firstLienHeloc: 85,
 };
 
 export const MAX_TIMELINE_YEARS = 30;
@@ -137,10 +137,17 @@ const SHARED_FIELDS: FieldName[] = [
 export type FieldError = { code: "required" | "number" | "range" | "integer"; min: number; max: number };
 export type FieldErrors = Partial<Record<FieldName, FieldError>>;
 
-/** Accepts "400,000", "$400,000" and "7.25%". Returns null when blank, NaN when not a number. */
+/**
+ * Accepts "400,000", "$400,000", "7.25%" and decimal commas such as "7,25" or "0,125".
+ * Returns null when blank, NaN when not a number.
+ */
 export function parseNumber(value: unknown): number | null {
   if (typeof value !== "string") return value === undefined || value === null ? null : NaN;
-  const cleaned = value.replace(/[$,%\s]/g, "");
+  // One comma followed by one or two digits, or after a lone zero, is a decimal
+  // point. Any other comma separates thousands.
+  const compact = value.replace(/[$%\s]/g, "");
+  const decimalComma = /^-?(\d*,\d{1,2}|0?,\d+)$/.test(compact);
+  const cleaned = decimalComma ? compact.replace(",", ".") : compact.replace(/,/g, "");
   if (cleaned === "") return value.trim() === "" ? null : NaN;
   return /^-?(\d+\.?\d*|\.\d+)$/.test(cleaned) ? Number(cleaned) : NaN;
 }

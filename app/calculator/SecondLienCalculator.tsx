@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type MutableRefObject } from "react";
 import Link from "next/link";
 import { localizedPath, type Locale } from "@/lib/i18n/config";
 import EmailResultsForm from "./EmailResultsForm";
@@ -55,6 +55,9 @@ const PRINT_STYLES = `@media print {
   .second-lien-print-chart canvas { width: 100% !important; height: auto !important; }
 }`;
 
+/** What the visitor has entered, kept by the page while another tab is open. */
+export type SecondLienDraft = { form: SecondLienForm; submitted: boolean };
+
 const panelClass = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6";
 const cardClass = `second-lien-card ${panelClass}`;
 
@@ -62,16 +65,22 @@ export default function SecondLienCalculator({
   locale = "en",
   emailEnabled = false,
   standalone = false,
+  draftRef,
 }: {
   locale?: Locale;
   emailEnabled?: boolean;
   standalone?: boolean;
+  draftRef?: MutableRefObject<SecondLienDraft | null>;
 }) {
   const t = (en: string, es: string) => pick(locale, en, es);
-  const [form, setForm] = useState<SecondLienForm>(EMPTY_FORM);
-  const [submitted, setSubmitted] = useState(false);
+  const [form, setForm] = useState<SecondLienForm>(draftRef?.current?.form ?? EMPTY_FORM);
+  const [submitted, setSubmitted] = useState(draftRef?.current?.submitted ?? false);
   const resultsRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (draftRef) draftRef.current = { form, submitted };
+  }, [draftRef, form, submitted]);
 
   const calculation = useMemo(() => calculateSecondLien(form), [form]);
   const errors = submitted ? calculation.errors : {};
