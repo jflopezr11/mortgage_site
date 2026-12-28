@@ -45,7 +45,7 @@ export function AddedCostChart({ items, locale }: { items: ProductResult[]; loca
         {legend.map(([shown, color, label]) =>
           shown ? (
             <li key={label} className="flex items-center gap-2">
-              <span aria-hidden="true" className="h-3 w-3 flex-none rounded-sm" style={{ backgroundColor: color }} />
+              <span aria-hidden="true" className="h-3 w-3 flex-none rounded-sm" style={{ backgroundColor: color, WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }} />
               {label}
             </li>
           ) : null

@@ -213,7 +213,7 @@ export function statusText(item: ProductStatus, locale: Locale): string | null {
     case "overLimit":
       return pick(
         locale,
-        `May not fit: total debt would be ${formatPercent(item.combinedLtv, 0)} of your home's value. This calculator assumes a ${item.limit}% limit.`,
+        `May not fit: total debt would be ${formatPercent(item.combinedLtv, 0)} of your home's value. This calculator assumes a limit of ${item.limit}%.`,
         `Es posible que no aplique: la deuda total sería ${formatPercent(item.combinedLtv, 0)} del valor de su vivienda. Esta calculadora supone un límite de ${item.limit}%.`
       );
     case "termTooShort":
