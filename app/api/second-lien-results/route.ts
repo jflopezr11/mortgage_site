@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { Locale } from "@/lib/i18n/config";
-import { FIELD_NAMES, calculateSecondLien, parseNumber } from "@/app/calculator/secondLienMath";
-import { buildAnswer, productName } from "@/app/calculator/secondLienText";
+import { EXAMPLE_FORM, FIELD_NAMES, HOME_FIELDS, PRODUCT_FIELDS, PRODUCT_IDS, calculateSecondLien, parseNumber } from "@/app/calculator/secondLienMath";
+import { buildHighlights, formatMoney, productName } from "@/app/calculator/secondLienText";
 import { buildResultsEmail } from "@/app/calculator/secondLienEmail";
 
 // Emails a visitor their Second Lien Calculator results (Resend) and saves them
@@ -123,8 +123,7 @@ export async function POST(request: NextRequest) {
 
   const { errors, result } = calculateSecondLien(form);
   const message = result && buildResultsEmail(result, locale);
-  const answer = result && buildAnswer(result, "en");
-  if (!result || !message || !answer) {
+  if (!result || !message) {
     return NextResponse.json({ error: "Not enough numbers to compare" }, { status: 400 });
   }
 
@@ -133,13 +132,20 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429 });
   }
 
+  const usedExampleHome = [...HOME_FIELDS, "cashNeeded" as const].every((name) => parseNumber(form[name]) === parseNumber(EXAMPLE_FORM[name]));
+  const compared = new Set(result.options.map((item) => item.id));
+  const unusedFields = new Set<string>(PRODUCT_IDS.filter((id) => !compared.has(id)).flatMap((id) => Object.values(PRODUCT_FIELDS[id])));
   const leadLines: [string, string][] = [
     ["Form", "second-lien-calculator"],
     ["mortgageHelpType", "home-equity"],
-    ["calculatorAnswer", answer.title],
-    ["matteredMost", { cost: "Lowest total cost", payment: "Lowest monthly payment", draw: "Draw money as needed" }[result.priority]],
-    ["lowestCostOption", productName(result.byCost[0].id, "en")],
+    ...buildHighlights(result, "en").map((item): [string, string] => [item.label, `${item.title}. ${item.detail}`]),
+    ["optionsCompared", result.options.map((item) => productName(item.id, "en")).join(", ")],
+    ...result.options.flatMap((item): [string, string][] => (item.rateType ? [[`${item.id}RateType`, item.rateType]] : [])),
+    ["currentPaymentUsed", formatMoney(result.currentPayment)],
+    // The page opens with example numbers, so say when they were never changed.
+    ...(usedExampleHome ? [["note", "Home numbers are the calculator's example. The visitor did not change them."] as [string, string]] : []),
     ...FIELD_NAMES.flatMap((name): [string, string][] => {
+      if (unusedFields.has(name)) return [];
       const value = errors[name] ? null : parseNumber(form[name]);
       return value === null ? [] : [[name, value.toLocaleString("en-US", { maximumFractionDigits: 4 })]];
     }),
