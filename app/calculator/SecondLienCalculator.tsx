@@ -11,6 +11,7 @@ import {
   PRODUCT_FIELDS,
   PRODUCT_IDS,
   calculateSecondLien,
+  isCreditLine,
   parseNumber,
   type FieldErrors,
   type FieldName,
@@ -21,18 +22,20 @@ import {
 import {
   buildHighlights,
   changeText,
+  equityLoanVsHeloc,
   errorText,
   fieldCopy,
   formatMoney,
+  helocExample,
   loanText,
   notices,
   optionNotes,
   optionTerms,
+  otherProducts,
   overLimitText,
   paymentHint,
   paymentParts,
   pick,
-  productInfo,
   productName,
   rateTypeName,
 } from "./secondLienText";
@@ -43,7 +46,7 @@ const PRINT_STYLES = `@media print {
   .second-lien-card { break-inside: avoid; }
 }`;
 
-const MONEY_FIELDS: FieldName[] = ["homeValue", "mortgageBalance", "currentPayment", "cashNeeded"];
+const MONEY_FIELDS: FieldName[] = ["homeValue", "mortgageBalance", "currentPayment", "cashNeeded", "helocLine"];
 const SLIDER_STEP = 5_000;
 
 /** What the visitor has entered, kept by the page while another tab is open. */
@@ -236,8 +239,7 @@ export default function SecondLienCalculator({
               )}
               {PRODUCT_IDS.filter((id) => form.options.includes(id)).map((id) => {
                 const item = result.options.find((option) => option.id === id);
-                const { rate, interestOnly, repay } = PRODUCT_FIELDS[id];
-                const names = [rate, interestOnly, repay].filter((name): name is FieldName => Boolean(name));
+                const { rate, repay, line } = PRODUCT_FIELDS[id];
                 return (
                   <li key={id} className="second-lien-card py-5">
                     <RowHeading name={productName(id, locale)} amount={item?.totalPayment} note={item && result.currentPayment > 0 ? changeText(item.change, locale) : undefined} locale={locale} />
@@ -259,10 +261,10 @@ export default function SecondLienCalculator({
                           <p>{t("Finish this option's numbers to see its payment.", "Complete los números de esta opción para ver su pago.")}</p>
                         )}
                       </div>
-                      <div role="group" aria-label={productName(id, locale)} className={`second-lien-no-print grid content-start gap-3 ${names.length > 2 ? "grid-cols-3" : "grid-cols-2"} md:w-80`}>
-                        {names.map((name) => <NumberField key={name} name={name} {...fieldProps} />)}
-                        {interestOnly && (
-                          <fieldset className="col-span-3">
+                      <div role="group" aria-label={productName(id, locale)} className={`second-lien-no-print grid grid-cols-2 content-start gap-3 md:w-80`}>
+                        {[rate, repay].map((name) => <NumberField key={name} name={name} {...fieldProps} />)}
+                        {isCreditLine(id) && (
+                          <fieldset className="col-span-2">
                             <legend className="mb-1 text-sm font-semibold leading-5 text-slate-800">{t("Type of rate", "Tipo de tasa")}</legend>
                             <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-300 bg-white p-1">
                               {(["variable", "fixed"] as const).map((type) => {
@@ -277,6 +279,7 @@ export default function SecondLienCalculator({
                             </div>
                           </fieldset>
                         )}
+                        {line && <div className="col-span-2"><NumberField name={line} {...fieldProps} placeholder={t("Same as the cash you need", "Igual al efectivo que necesita")} /></div>}
                       </div>
                     </div>
                   </li>
@@ -304,23 +307,38 @@ export default function SecondLienCalculator({
 
       <details className="second-lien-no-print mt-6 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
         <summary className="cursor-pointer text-lg font-bold text-blue-950">{t("What's the difference between these?", "¿Cuál es la diferencia entre estas opciones?")}</summary>
-        <p className="mt-3 leading-7 text-slate-700">
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          {equityLoanVsHeloc(locale).map((side) => (
+            <section key={side.name} className="rounded-xl bg-blue-50 p-4">
+              <h4 className="text-lg font-bold text-blue-950">{side.name}</h4>
+              <p className="font-semibold text-slate-800">{side.summary}</p>
+              <dl className="mt-3 space-y-2 text-sm leading-6">
+                {side.rows.map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="font-semibold text-slate-800">{label}</dt>
+                    <dd className="text-slate-700">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
+        <p className="mt-4 leading-7 text-slate-700">{helocExample(locale)}</p>
+        <p className="mt-2 leading-7 text-slate-700">
           {t(
-            "A second lien is any loan recorded behind your first mortgage. A HELOC, a home equity loan and a second mortgage are all second liens, but they are three different products. The other two options replace your first mortgage.",
-            "Un segundo gravamen es cualquier préstamo registrado detrás de su primera hipoteca. Una HELOC, un préstamo sobre el valor acumulado y una segunda hipoteca son segundos gravámenes, pero son tres productos distintos. Las otras dos opciones reemplazan su primera hipoteca."
+            "Both sit behind your first mortgage, so they're called second liens, and your home secures them.",
+            "Ambos quedan detrás de su primera hipoteca, por eso se llaman segundos gravámenes, y su vivienda los garantiza."
           )}
         </p>
-        <dl className="mt-4 space-y-4 text-sm leading-6">
-          {PRODUCT_IDS.map((id) => {
-            const info = productInfo(id, locale);
-            return (
-              <div key={id}>
-                <dt className="font-bold text-slate-900">{productName(id, locale)}</dt>
-                <dd className="text-slate-700">{info.what}</dd>
-                <dd className="text-slate-600"><span className="font-semibold">{t("Watch for:", "Tenga cuidado:")}</span> {info.watch}</dd>
-              </div>
-            );
-          })}
+        <h4 className="mt-6 font-bold text-blue-950">{t("The other options", "Las otras opciones")}</h4>
+        <dl className="mt-2 space-y-4 text-sm leading-6">
+          {otherProducts(locale).map((item) => (
+            <div key={item.id}>
+              <dt className="font-bold text-slate-900">{productName(item.id, locale)}</dt>
+              <dd className="text-slate-700">{item.what}</dd>
+              <dd className="text-slate-600"><span className="font-semibold">{t("Watch for:", "Tenga cuidado:")}</span> {item.watch}</dd>
+            </div>
+          ))}
         </dl>
       </details>
 

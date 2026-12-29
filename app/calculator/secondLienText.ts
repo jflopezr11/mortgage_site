@@ -1,7 +1,7 @@
 // English/Spanish wording for the Second Lien Calculator, shared by the page
 // and the results email so both say the same thing.
 import type { Locale } from "@/lib/i18n/config";
-import { MAX_COMBINED_LTV, type FieldError, type FieldName, type OptionResult, type ProductId, type SecondLienResult } from "./secondLienMath";
+import { MAX_COMBINED_LTV, TYPICAL_MIN_DRAW_PERCENT, type FieldError, type FieldName, type OptionResult, type ProductId, type SecondLienResult } from "./secondLienMath";
 
 export const pick = (locale: Locale, en: string, es: string) => (locale === "es" ? es : en);
 
@@ -56,8 +56,8 @@ export const notices = {
   full: (locale: Locale) =>
     pick(
       locale,
-      `This is an educational estimate based only on the numbers shown. It is not a Loan Estimate, pre-approval, approval, application, offer, or commitment to lend. Payments are principal and interest only. Taxes, insurance, closing costs, and tax effects are not included. Credit lines assume you take all the cash on day one. Some have a fixed rate and some have a variable rate that can change. The borrowing limit shown assumes total debt of up to ${MAX_COMBINED_LTV}% of your home's value. Actual rates, fees, terms, limits, and eligibility will differ and depend on credit, income, property, and lender guidelines.`,
-      `Este es un estimado educativo basado únicamente en los números que se muestran. No es una Estimación de Préstamo, preaprobación, aprobación, solicitud, oferta ni compromiso de prestar. Los pagos incluyen solo capital e intereses. No incluyen impuestos, seguros, costos de cierre ni efectos fiscales. Las líneas de crédito suponen que usted retira todo el efectivo el primer día. Algunas tienen tasa fija y otras una tasa variable que puede cambiar. El límite que se muestra supone una deuda total de hasta el ${MAX_COMBINED_LTV}% del valor de su vivienda. Las tasas, costos, términos, límites y requisitos reales variarán y dependen del crédito, los ingresos, la propiedad y las reglas del prestamista.`
+      `This is an educational estimate based only on the numbers shown. It is not a Loan Estimate, pre-approval, approval, application, offer, or commitment to lend. Payments are principal and interest only. Taxes, insurance, closing costs, and tax effects are not included. HELOC payments cover only the cash you take now. Some HELOCs have a fixed rate and some have a variable rate that can change. The borrowing limit shown assumes total debt of up to ${MAX_COMBINED_LTV}% of your home's value. Actual rates, fees, terms, limits, and eligibility will differ and depend on credit, income, property, and lender guidelines.`,
+      `Este es un estimado educativo basado únicamente en los números que se muestran. No es una Estimación de Préstamo, preaprobación, aprobación, solicitud, oferta ni compromiso de prestar. Los pagos incluyen solo capital e intereses. No incluyen impuestos, seguros, costos de cierre ni efectos fiscales. Los pagos de una HELOC cubren solo el efectivo que retira ahora. Algunas HELOC tienen tasa fija y otras una tasa variable que puede cambiar. El límite que se muestra supone una deuda total de hasta el ${MAX_COMBINED_LTV}% del valor de su vivienda. Las tasas, costos, términos, límites y requisitos reales variarán y dependen del crédito, los ingresos, la propiedad y las reglas del prestamista.`
     ),
   licensing: "Joshua Lopez, NMLS #2230624 | Got Mortgage Solutions, a dba of Limestone Investments, Inc., NMLS #2448495",
 };
@@ -68,7 +68,6 @@ export function fieldCopy(name: FieldName, locale: Locale): { label: string; hin
   const t = (en: string, es: string) => pick(locale, en, es);
   const rate = { label: t("Rate (%)", "Tasa (%)") };
   const term = { label: t("Years to repay", "Años para pagar") };
-  const interestOnly = { label: t("Interest-only years", "Años de solo intereses") };
   const copy: Record<FieldName, { label: string; hint?: string }> = {
     homeValue: { label: t("Home value ($)", "Valor de la vivienda ($)") },
     mortgageBalance: { label: t("Mortgage balance ($)", "Saldo de su hipoteca ($)") },
@@ -80,8 +79,11 @@ export function fieldCopy(name: FieldName, locale: Locale): { label: string; hin
     },
     cashNeeded: { label: t("How much cash do you need? ($)", "¿Cuánto efectivo necesita? ($)") },
     helocRate: rate,
-    helocInterestOnly: interestOnly,
     helocRepay: term,
+    helocLine: {
+      label: t("Credit line ($, optional)", "Línea de crédito ($, opcional)"),
+      hint: t("Open a bigger line than you need today, and pay only on what you use.", "Abra una línea mayor de lo que necesita hoy y pague solo por lo que use."),
+    },
     homeEquityLoanRate: rate,
     homeEquityLoanTerm: term,
     secondMortgageRate: rate,
@@ -89,7 +91,6 @@ export function fieldCopy(name: FieldName, locale: Locale): { label: string; hin
     cashOutRate: rate,
     cashOutTerm: term,
     firstLienHelocRate: rate,
-    firstLienHelocInterestOnly: interestOnly,
     firstLienHelocRepay: term,
   };
   return copy[name];
@@ -107,6 +108,10 @@ export function errorText(error: FieldError, locale: Locale): string {
       return pick(locale, "Use whole years.", "Use años completos.");
     case "range":
       return pick(locale, `Enter a number from ${min} to ${max}.`, `Escriba un número entre ${min} y ${max}.`);
+    case "lineTooSmall":
+      return pick(locale, `This should be at least the ${formatMoney(error.min)} you need.`, `Debe ser al menos los ${formatMoney(error.min)} que necesita.`);
+    case "lineTooLarge":
+      return pick(locale, `That may be more than you can borrow. The most would be about ${formatMoney(error.max)}.`, `Eso puede ser más de lo que puede pedir. El máximo sería de unos ${formatMoney(error.max)}.`);
     case "paymentTooLow":
       return pick(locale, "That's too low to pay off this mortgage. Check the payment, or leave it blank.", "Es muy bajo para pagar esta hipoteca. Revise el pago o déjelo en blanco.");
   }
@@ -153,13 +158,7 @@ const rateWithType = (item: OptionResult, locale: Locale) =>
 
 /** The rate and term behind a result, e.g. "8% for 20 years". */
 export const optionTerms = (item: OptionResult, locale: Locale) =>
-  item.interestOnlyYears > 0
-    ? pick(
-        locale,
-        `${rateWithType(item, locale)}, interest only for ${formatYears(item.interestOnlyYears, locale)}, then ${formatYears(item.repayYears, locale)} to repay`,
-        `${rateWithType(item, locale)}, solo intereses por ${formatYears(item.interestOnlyYears, locale)}, luego ${formatYears(item.repayYears, locale)} para pagar`
-      )
-    : pick(locale, `${rateWithType(item, locale)} for ${formatYears(item.repayYears, locale)}`, `${rateWithType(item, locale)} por ${formatYears(item.repayYears, locale)}`);
+  `${rateWithType(item, locale)} ${pick(locale, "for", "por")} ${formatYears(item.repayYears, locale)}`;
 
 /** What the total payment is made of, e.g. "$1,779 mortgage + $667 HELOC". */
 export function paymentParts(item: OptionResult, result: SecondLienResult, locale: Locale): string {
@@ -170,6 +169,13 @@ export function paymentParts(item: OptionResult, result: SecondLienResult, local
 /** The loan's size, in one sentence. */
 export function loanText(item: OptionResult, result: SecondLienResult, locale: Locale): string {
   const loan = formatMoney(item.loanAmount);
+  if (item.creditLine) {
+    const line = formatMoney(item.creditLine);
+    const start = pick(locale, `A ${line} credit line, using ${loan} now.`, `Una línea de crédito de ${line}, usando ${loan} ahora.`);
+    return result.mortgageBalance === 0
+      ? start
+      : `${start} ${pick(locale, `Your ${formatMoney(result.mortgageBalance)} mortgage stays as it is.`, `Su hipoteca de ${formatMoney(result.mortgageBalance)} queda igual.`)}`;
+  }
   if (result.mortgageBalance === 0) return pick(locale, `A ${loan} loan, and your only one.`, `Un préstamo de ${loan}, y el único que tendría.`);
   const balance = formatMoney(result.mortgageBalance);
   return item.replacesMortgage
@@ -196,13 +202,23 @@ export function optionNotes(item: OptionResult, result: SecondLienResult, locale
       )
     );
   }
-  if (item.later) {
+  if (item.creditLine) {
+    const rest = formatMoney(item.creditLine - item.loanAmount);
     notes.push(
       t(
-        `In year ${item.later.year}, this loan's payment goes from ${formatMoney(item.loanPayment)} to ${formatMoney(item.later.payment)} a month.`,
-        `En el año ${item.later.year}, el pago de este préstamo pasa de ${formatMoney(item.loanPayment)} a ${formatMoney(item.later.payment)} al mes.`
+        `The other ${rest} stays available during the draw period, often 5 years. You don't make payments on it until you use it.`,
+        `Los otros ${rest} quedan disponibles durante el período de retiro, a menudo 5 años. No paga por ellos hasta que los use.`
       )
     );
+    const minimum = (item.creditLine * TYPICAL_MIN_DRAW_PERCENT) / 100;
+    if (item.loanAmount < minimum) {
+      notes.push(
+        t(
+          `Some lenders ask you to take at least ${TYPICAL_MIN_DRAW_PERCENT}% up front. On this line that would be ${formatMoney(minimum)}.`,
+          `Algunos prestamistas piden retirar al menos el ${TYPICAL_MIN_DRAW_PERCENT}% al inicio. En esta línea serían ${formatMoney(minimum)}.`
+        )
+      );
+    }
   }
   if (item.rateType === "fixed") {
     notes.push(t(`Fixed rate. It stays at ${formatPercent(item.rate)}.`, `Tasa fija. Se mantiene en ${formatPercent(item.rate)}.`));
@@ -220,10 +236,13 @@ export function optionNotes(item: OptionResult, result: SecondLienResult, locale
 }
 
 function interestText(item: OptionResult, locale: Locale): string {
-  const years = formatYears(item.interestOnlyYears + item.repayYears, locale);
+  const years = formatYears(item.repayYears, locale);
+  const amount = formatMoney(Math.abs(item.extraInterest));
+  // A variable rate or a second draw would change this total.
+  const same = item.rateType === "variable" ? pick(locale, " and the rate stays the same", " y la tasa no cambia") : "";
   return item.extraInterest >= 0
-    ? pick(locale, `About ${formatMoney(item.extraInterest)} in extra interest if you keep it all ${years}.`, `Unos ${formatMoney(item.extraInterest)} en intereses adicionales si lo conserva los ${years}.`)
-    : pick(locale, `About ${formatMoney(-item.extraInterest)} less interest than your mortgage today, if you keep it all ${years}.`, `Unos ${formatMoney(-item.extraInterest)} menos en intereses que su hipoteca actual, si lo conserva los ${years}.`);
+    ? pick(locale, `About ${amount} in extra interest if you keep it all ${years}${same}.`, `Unos ${amount} en intereses adicionales si lo conserva los ${years}${same}.`)
+    : pick(locale, `About ${amount} less interest than your mortgage today, if you keep it all ${years}${same}.`, `Unos ${amount} menos en intereses que su hipoteca actual, si lo conserva los ${years}${same}.`);
 }
 
 export type Highlight = { label: string; title: string; detail: string };
@@ -254,30 +273,62 @@ export function buildHighlights(result: SecondLienResult, locale: Locale): Highl
   return highlights;
 }
 
-/** One plain line on each product, and the main thing to watch for. */
-export function productInfo(id: ProductId, locale: Locale): { what: string; watch: string } {
+/** Home equity loan and HELOC, side by side: the two people mix up most. */
+export function equityLoanVsHeloc(locale: Locale): { name: string; summary: string; rows: [string, string][] }[] {
   const t = (en: string, es: string) => pick(locale, en, es);
-  const info: Record<ProductId, { what: string; watch: string }> = {
-    heloc: {
-      what: t("A credit line secured by your home. Take money as you need it, pay it back, and use it again. The rate can be fixed or variable, depending on the type of HELOC.", "Una línea de crédito garantizada por su vivienda. Retire dinero según lo necesite, páguelo y vuelva a usarlo. La tasa puede ser fija o variable, según el tipo de HELOC."),
-      watch: t("Payments can go up when the interest-only years end. With a variable rate, they can also go up when rates rise.", "Los pagos pueden subir cuando terminan los años de solo intereses. Con una tasa variable, también pueden subir cuando suben las tasas."),
+  const money = t("How you get the money", "Cómo recibe el dinero");
+  const rate = t("Rate", "Tasa");
+  const pay = t("Payments", "Pagos");
+  const watch = t("Watch for", "Tenga cuidado con");
+  return [
+    {
+      name: productName("homeEquityLoan", locale),
+      summary: t("A lump sum with a fixed payment.", "Una suma única con un pago fijo."),
+      rows: [
+        [money, t("All at once, one time.", "Todo de una vez, una sola vez.")],
+        [rate, t("Fixed.", "Fija.")],
+        [pay, t("The same amount every month.", "La misma cantidad cada mes.")],
+        [watch, t("If you need more later, you'd have to apply for a new loan.", "Si necesita más después, tendría que solicitar un nuevo préstamo.")],
+      ],
     },
-    homeEquityLoan: {
-      what: t("All the money at once, with set payments and usually a fixed rate. It's its own product, with its own underwriting and terms.", "Todo el dinero de una vez, con pagos establecidos y normalmente una tasa fija. Es un producto propio, con su propia evaluación y términos."),
-      watch: t("It adds a second payment every month, and your home secures it.", "Agrega un segundo pago cada mes, y su vivienda lo garantiza."),
+    {
+      name: productName("heloc", locale),
+      summary: t("Money when you need it, a lot like a credit card.", "Dinero cuando lo necesita, muy parecido a una tarjeta de crédito."),
+      rows: [
+        [money, t("As you need it, during the draw period. That's often the first 5 years. Some lenders ask you to take a minimum amount up front.", "Según lo necesite, durante el período de retiro. A menudo son los primeros 5 años. Algunos prestamistas piden retirar una cantidad mínima al inicio.")],
+        [rate, t("Fixed or variable, depending on the HELOC.", "Fija o variable, según la HELOC.")],
+        [pay, t("Based on what you've used, not on the whole line.", "Según lo que haya usado, no sobre toda la línea.")],
+        [watch, t("Your payment goes up when you use more. With a variable rate, it can also go up when rates rise.", "Su pago sube cuando usa más. Con una tasa variable, también puede subir cuando suben las tasas.")],
+      ],
     },
-    secondMortgage: {
+  ];
+}
+
+export const helocExample = (locale: Locale) =>
+  pick(
+    locale,
+    "For example: you need $50,000 today and qualify for a $150,000 HELOC. You could open the full line, use $50,000 now, and have the other $100,000 there if something comes up during the draw period.",
+    "Por ejemplo: necesita $50,000 hoy y califica para una HELOC de $150,000. Podría abrir la línea completa, usar $50,000 ahora y tener los otros $100,000 disponibles si surge algo durante el período de retiro."
+  );
+
+/** The other options, in one plain line each, with the main thing to watch for. */
+export function otherProducts(locale: Locale): { id: ProductId; what: string; watch: string }[] {
+  const t = (en: string, es: string) => pick(locale, en, es);
+  return [
+    {
+      id: "secondMortgage",
       what: t("A separate loan on top of the mortgage you already have. All at once, with set payments.", "Un préstamo aparte, además de la hipoteca que ya tiene. Todo de una vez, con pagos establecidos."),
       watch: t("It adds a second payment every month, and your home secures it.", "Agrega un segundo pago cada mes, y su vivienda lo garantiza."),
     },
-    cashOut: {
+    {
+      id: "cashOut",
       what: t("One new, bigger mortgage. It pays off your current one, and you keep the difference.", "Una nueva hipoteca más grande. Paga la actual y usted se queda con la diferencia."),
       watch: t("If your current rate is low, you give it up on everything you owe.", "Si su tasa actual es baja, la pierde sobre todo lo que debe."),
     },
-    firstLienHeloc: {
-      what: t("A credit line that takes the place of your current mortgage. The rate can be fixed or variable.", "Una línea de crédito que toma el lugar de su hipoteca actual. La tasa puede ser fija o variable."),
+    {
+      id: "firstLienHeloc",
+      what: t("A HELOC that takes the place of your current mortgage. The rate can be fixed or variable.", "Una HELOC que toma el lugar de su hipoteca actual. La tasa puede ser fija o variable."),
       watch: t("With a variable rate, an increase hits everything you owe, not just the new cash.", "Con una tasa variable, un aumento afecta todo lo que debe, no solo el efectivo nuevo."),
     },
-  };
-  return info[id];
+  ];
 }

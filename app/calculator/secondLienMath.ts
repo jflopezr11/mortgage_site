@@ -26,6 +26,8 @@ export const REPLACES_FIRST_MORTGAGE: Record<ProductId, boolean> = {
  */
 export const MAX_COMBINED_LTV = 85;
 export const VARIABLE_RATE_STRESS_POINTS = 2;
+/** Many lenders ask for at least this much of a credit line up front. Varies by lender. */
+export const TYPICAL_MIN_DRAW_PERCENT = 20;
 const MAX_PAYOFF_MONTHS = 40 * 12;
 
 // --- Form fields -----------------------------------------------------------
@@ -34,7 +36,6 @@ type FieldRule = { min: number; max: number; integer?: boolean };
 
 const RATE: FieldRule = { min: 0, max: 30 };
 const TERM: FieldRule = { min: 1, max: 40, integer: true };
-const INTEREST_ONLY: FieldRule = { min: 0, max: 20, integer: true };
 
 export const FIELD_RULES = {
   homeValue: { min: 10_000, max: 100_000_000 },
@@ -44,8 +45,8 @@ export const FIELD_RULES = {
   currentPayment: { min: 1, max: 1_000_000 },
   cashNeeded: { min: 1_000, max: 50_000_000 },
   helocRate: RATE,
-  helocInterestOnly: INTEREST_ONLY,
   helocRepay: TERM,
+  helocLine: { min: 1_000, max: 50_000_000 },
   homeEquityLoanRate: RATE,
   homeEquityLoanTerm: TERM,
   secondMortgageRate: RATE,
@@ -53,7 +54,6 @@ export const FIELD_RULES = {
   cashOutRate: RATE,
   cashOutTerm: TERM,
   firstLienHelocRate: RATE,
-  firstLienHelocInterestOnly: INTEREST_ONLY,
   firstLienHelocRepay: TERM,
 } satisfies Record<string, FieldRule>;
 
@@ -65,13 +65,15 @@ export type SecondLienForm = Record<FieldName, string> & {
   fixedRates: ProductId[];
 };
 
-export const PRODUCT_FIELDS: Record<ProductId, { rate: FieldName; interestOnly?: FieldName; repay: FieldName }> = {
-  heloc: { rate: "helocRate", interestOnly: "helocInterestOnly", repay: "helocRepay" },
+export const PRODUCT_FIELDS: Record<ProductId, { rate: FieldName; repay: FieldName; line?: FieldName }> = {
+  heloc: { rate: "helocRate", repay: "helocRepay", line: "helocLine" },
   homeEquityLoan: { rate: "homeEquityLoanRate", repay: "homeEquityLoanTerm" },
   secondMortgage: { rate: "secondMortgageRate", repay: "secondMortgageTerm" },
   cashOut: { rate: "cashOutRate", repay: "cashOutTerm" },
-  firstLienHeloc: { rate: "firstLienHelocRate", interestOnly: "firstLienHelocInterestOnly", repay: "firstLienHelocRepay" },
+  firstLienHeloc: { rate: "firstLienHelocRate", repay: "firstLienHelocRepay" },
 };
+
+export const isCreditLine = (id: ProductId) => id === "heloc" || id === "firstLienHeloc";
 
 export const HOME_FIELDS = ["homeValue", "mortgageBalance", "mortgageRate", "mortgageYears"] as const satisfies readonly FieldName[];
 
@@ -88,8 +90,8 @@ export const EXAMPLE_FORM: SecondLienForm = {
   currentPayment: "",
   cashNeeded: "100,000",
   helocRate: "8",
-  helocInterestOnly: "10",
   helocRepay: "20",
+  helocLine: "",
   homeEquityLoanRate: "8.5",
   homeEquityLoanTerm: "20",
   secondMortgageRate: "8.5",
@@ -97,13 +99,12 @@ export const EXAMPLE_FORM: SecondLienForm = {
   cashOutRate: "7.25",
   cashOutTerm: "30",
   firstLienHelocRate: "8",
-  firstLienHelocInterestOnly: "10",
-  firstLienHelocRepay: "20",
+  firstLienHelocRepay: "30",
   options: ["heloc", "homeEquityLoan", "cashOut"],
   fixedRates: [],
 };
 
-export type FieldError = { code: "required" | "number" | "range" | "integer" | "paymentTooLow"; min: number; max: number };
+export type FieldError = { code: "required" | "number" | "range" | "integer" | "paymentTooLow" | "lineTooSmall" | "lineTooLarge"; min: number; max: number };
 export type FieldErrors = Partial<Record<FieldName, FieldError>>;
 
 /**
@@ -129,19 +130,17 @@ export type OptionResult = {
   rate: number;
   /** Credit lines only: they come with either kind of rate. */
   rateType: "fixed" | "variable" | null;
-  /** 0 when full payments start right away. */
-  interestOnlyYears: number;
   repayYears: number;
-  /** What this loan itself is for: the cash, plus the old balance if it replaces the mortgage. */
+  /** What is borrowed on day one: the cash, plus the old balance if it replaces the mortgage. */
   loanAmount: number;
-  /** Starting payment on this loan alone. */
+  /** HELOC only: a credit line bigger than the cash taken now. The rest costs nothing until it is used. */
+  creditLine: number | null;
+  /** Payment on this loan alone, principal and interest from the first month. */
   loanPayment: number;
   /** Starting payment on everything owed on the home. */
   totalPayment: number;
   /** totalPayment minus today's payment. */
   change: number;
-  /** This loan's payment once the interest-only years end. */
-  later: { payment: number; year: number } | null;
   /** Variable rates only: the starting total if the rate were higher. */
   higherRate: { rate: number; totalPayment: number } | null;
   /** Interest to the end of the loan, minus what the current mortgage would cost anyway. */
@@ -223,8 +222,10 @@ export function calculateSecondLien(form: Partial<Record<string, unknown>>): Sec
   }
   const homeReady = Object.keys(errors).length === 0;
   for (const id of selected) {
-    const { rate, interestOnly, repay } = PRODUCT_FIELDS[id];
-    for (const name of [rate, interestOnly, repay]) if (name) read(name, true);
+    const { rate, repay, line } = PRODUCT_FIELDS[id];
+    read(rate, true);
+    read(repay, true);
+    if (line) read(line, false);
   }
   if (!homeReady) return { errors, result: null };
 
@@ -243,22 +244,27 @@ export function calculateSecondLien(form: Partial<Record<string, unknown>>): Sec
   }
   const mortgageInterest = currentPayment * mortgageMonths - mortgageBalance;
 
+  const maxCash = Math.max((homeValue * MAX_COMBINED_LTV) / 100 - mortgageBalance, 0);
+  const helocLine = numbers.helocLine ?? null;
+  if (helocLine !== null && helocLine < cashNeeded) {
+    errors.helocLine = { code: "lineTooSmall", min: cashNeeded, max: maxCash };
+  } else if (helocLine !== null && helocLine > maxCash + 0.5) {
+    errors.helocLine = { code: "lineTooLarge", min: cashNeeded, max: maxCash };
+  }
+
   const options = selected.flatMap((id): OptionResult[] => {
     const fields = PRODUCT_FIELDS[id];
     const rate = numbers[fields.rate];
-    const interestOnlyYears = fields.interestOnly ? numbers[fields.interestOnly] : 0;
     const repayYears = numbers[fields.repay];
-    if (rate === null || interestOnlyYears === null || repayYears === null) return [];
+    if (rate === null || repayYears === null || (fields.line && errors[fields.line])) return [];
 
     const replacesMortgage = REPLACES_FIRST_MORTGAGE[id];
     const loanAmount = cashNeeded + (replacesMortgage ? mortgageBalance : 0);
     const kept = replacesMortgage ? 0 : currentPayment;
-    const startingAt = (atRate: number) =>
-      interestOnlyYears > 0 ? (loanAmount * atRate) / 1200 : payment(loanAmount, atRate, repayYears * 12);
-    const loanPayment = startingAt(rate);
-    const fullPayment = payment(loanAmount, rate, repayYears * 12);
-    const loanInterest = loanPayment * interestOnlyYears * 12 + fullPayment * repayYears * 12 - loanAmount;
-    const rateType = !fields.interestOnly ? null : fixedRates.includes(id) ? "fixed" : "variable";
+    const paymentAt = (atRate: number) => payment(loanAmount, atRate, repayYears * 12);
+    const loanPayment = paymentAt(rate);
+    const loanInterest = loanPayment * repayYears * 12 - loanAmount;
+    const rateType = !isCreditLine(id) ? null : fixedRates.includes(id) ? "fixed" : "variable";
     const higher = rate + VARIABLE_RATE_STRESS_POINTS;
 
     return [{
@@ -266,14 +272,13 @@ export function calculateSecondLien(form: Partial<Record<string, unknown>>): Sec
       replacesMortgage,
       rate,
       rateType,
-      interestOnlyYears,
       repayYears,
       loanAmount,
+      creditLine: fields.line && helocLine !== null && helocLine > cashNeeded ? helocLine : null,
       loanPayment,
       totalPayment: kept + loanPayment,
       change: kept + loanPayment - currentPayment,
-      later: interestOnlyYears > 0 ? { payment: fullPayment, year: interestOnlyYears + 1 } : null,
-      higherRate: rateType === "variable" ? { rate: higher, totalPayment: kept + startingAt(higher) } : null,
+      higherRate: rateType === "variable" ? { rate: higher, totalPayment: kept + paymentAt(higher) } : null,
       extraInterest: loanInterest - (replacesMortgage ? mortgageInterest : 0),
     }];
   });
@@ -290,7 +295,7 @@ export function calculateSecondLien(form: Partial<Record<string, unknown>>): Sec
       estimatedPayment,
       totalDebt,
       equityLeft: homeValue - totalDebt,
-      maxCash: Math.max((homeValue * MAX_COMBINED_LTV) / 100 - mortgageBalance, 0),
+      maxCash,
       overLimit: (totalDebt / homeValue) * 100 > MAX_COMBINED_LTV + 1e-9,
       options,
       lowestPayment: options.length ? tiedForLowest(options, (item) => item.totalPayment) : [],
