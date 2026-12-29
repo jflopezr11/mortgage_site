@@ -140,6 +140,7 @@ export async function POST(request: NextRequest) {
     ["mortgageHelpType", "home-equity"],
     ...buildHighlights(result, "en").map((item): [string, string] => [item.label, `${item.title}. ${item.detail}`]),
     ["optionsCompared", result.options.map((item) => productName(item.id, "en")).join(", ")],
+    ...result.options.flatMap((item): [string, string][] => (item.rateType ? [[`${item.id}RateType`, item.rateType]] : [])),
     ["currentPaymentUsed", formatMoney(result.currentPayment)],
     // The page opens with example numbers, so say when they were never changed.
     ...(usedExampleHome ? [["note", "Home numbers are the calculator's example. The visitor did not change them."] as [string, string]] : []),

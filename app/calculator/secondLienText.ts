@@ -56,8 +56,8 @@ export const notices = {
   full: (locale: Locale) =>
     pick(
       locale,
-      `This is an educational estimate based only on the numbers shown. It is not a Loan Estimate, pre-approval, approval, application, offer, or commitment to lend. Payments are principal and interest only. Taxes, insurance, closing costs, and tax effects are not included. Credit lines assume you take all the cash on day one, and their rates can change. The borrowing limit shown assumes total debt of up to ${MAX_COMBINED_LTV}% of your home's value. Actual rates, fees, terms, limits, and eligibility will differ and depend on credit, income, property, and lender guidelines.`,
-      `Este es un estimado educativo basado únicamente en los números que se muestran. No es una Estimación de Préstamo, preaprobación, aprobación, solicitud, oferta ni compromiso de prestar. Los pagos incluyen solo capital e intereses. No incluyen impuestos, seguros, costos de cierre ni efectos fiscales. Las líneas de crédito suponen que usted retira todo el efectivo el primer día, y sus tasas pueden cambiar. El límite que se muestra supone una deuda total de hasta el ${MAX_COMBINED_LTV}% del valor de su vivienda. Las tasas, costos, términos, límites y requisitos reales variarán y dependen del crédito, los ingresos, la propiedad y las reglas del prestamista.`
+      `This is an educational estimate based only on the numbers shown. It is not a Loan Estimate, pre-approval, approval, application, offer, or commitment to lend. Payments are principal and interest only. Taxes, insurance, closing costs, and tax effects are not included. Credit lines assume you take all the cash on day one. Some have a fixed rate and some have a variable rate that can change. The borrowing limit shown assumes total debt of up to ${MAX_COMBINED_LTV}% of your home's value. Actual rates, fees, terms, limits, and eligibility will differ and depend on credit, income, property, and lender guidelines.`,
+      `Este es un estimado educativo basado únicamente en los números que se muestran. No es una Estimación de Préstamo, preaprobación, aprobación, solicitud, oferta ni compromiso de prestar. Los pagos incluyen solo capital e intereses. No incluyen impuestos, seguros, costos de cierre ni efectos fiscales. Las líneas de crédito suponen que usted retira todo el efectivo el primer día. Algunas tienen tasa fija y otras una tasa variable que puede cambiar. El límite que se muestra supone una deuda total de hasta el ${MAX_COMBINED_LTV}% del valor de su vivienda. Las tasas, costos, términos, límites y requisitos reales variarán y dependen del crédito, los ingresos, la propiedad y las reglas del prestamista.`
     ),
   licensing: "Joshua Lopez, NMLS #2230624 | Got Mortgage Solutions, a dba of Limestone Investments, Inc., NMLS #2448495",
 };
@@ -145,15 +145,21 @@ export function changeText(change: number, locale: Locale): string {
     : pick(locale, `${formatMoney(-amount)} less than today`, `${formatMoney(-amount)} menos que hoy`);
 }
 
+export const rateTypeName = (type: "fixed" | "variable", locale: Locale) =>
+  type === "fixed" ? pick(locale, "Fixed", "Fija") : pick(locale, "Variable", "Variable");
+
+const rateWithType = (item: OptionResult, locale: Locale) =>
+  item.rateType ? `${formatPercent(item.rate)} ${rateTypeName(item.rateType, locale).toLowerCase()}` : formatPercent(item.rate);
+
 /** The rate and term behind a result, e.g. "8% for 20 years". */
 export const optionTerms = (item: OptionResult, locale: Locale) =>
   item.interestOnlyYears > 0
     ? pick(
         locale,
-        `${formatPercent(item.rate)}, interest only for ${formatYears(item.interestOnlyYears, locale)}, then ${formatYears(item.repayYears, locale)} to repay`,
-        `${formatPercent(item.rate)}, solo intereses por ${formatYears(item.interestOnlyYears, locale)}, luego ${formatYears(item.repayYears, locale)} para pagar`
+        `${rateWithType(item, locale)}, interest only for ${formatYears(item.interestOnlyYears, locale)}, then ${formatYears(item.repayYears, locale)} to repay`,
+        `${rateWithType(item, locale)}, solo intereses por ${formatYears(item.interestOnlyYears, locale)}, luego ${formatYears(item.repayYears, locale)} para pagar`
       )
-    : pick(locale, `${formatPercent(item.rate)} for ${formatYears(item.repayYears, locale)}`, `${formatPercent(item.rate)} por ${formatYears(item.repayYears, locale)}`);
+    : pick(locale, `${rateWithType(item, locale)} for ${formatYears(item.repayYears, locale)}`, `${rateWithType(item, locale)} por ${formatYears(item.repayYears, locale)}`);
 
 /** What the total payment is made of, e.g. "$1,779 mortgage + $667 HELOC". */
 export function paymentParts(item: OptionResult, result: SecondLienResult, locale: Locale): string {
@@ -198,11 +204,14 @@ export function optionNotes(item: OptionResult, result: SecondLienResult, locale
       )
     );
   }
+  if (item.rateType === "fixed") {
+    notes.push(t(`Fixed rate. It stays at ${formatPercent(item.rate)}.`, `Tasa fija. Se mantiene en ${formatPercent(item.rate)}.`));
+  }
   if (item.higherRate) {
     notes.push(
       t(
-        `The rate can change. At ${formatPercent(item.higherRate.rate)}, your total would start at ${formatMoney(item.higherRate.totalPayment)}.`,
-        `La tasa puede cambiar. Con ${formatPercent(item.higherRate.rate)}, su total empezaría en ${formatMoney(item.higherRate.totalPayment)}.`
+        `Variable rate. It can change. At ${formatPercent(item.higherRate.rate)}, your total would start at ${formatMoney(item.higherRate.totalPayment)}.`,
+        `Tasa variable. Puede cambiar. Con ${formatPercent(item.higherRate.rate)}, su total empezaría en ${formatMoney(item.higherRate.totalPayment)}.`
       )
     );
   }
@@ -250,8 +259,8 @@ export function productInfo(id: ProductId, locale: Locale): { what: string; watc
   const t = (en: string, es: string) => pick(locale, en, es);
   const info: Record<ProductId, { what: string; watch: string }> = {
     heloc: {
-      what: t("A credit line secured by your home. Take money as you need it, pay it back, and use it again.", "Una línea de crédito garantizada por su vivienda. Retire dinero según lo necesite, páguelo y vuelva a usarlo."),
-      watch: t("Payments can go up when the interest-only years end or when rates rise.", "Los pagos pueden subir cuando terminan los años de solo intereses o cuando suben las tasas."),
+      what: t("A credit line secured by your home. Take money as you need it, pay it back, and use it again. The rate can be fixed or variable, depending on the type of HELOC.", "Una línea de crédito garantizada por su vivienda. Retire dinero según lo necesite, páguelo y vuelva a usarlo. La tasa puede ser fija o variable, según el tipo de HELOC."),
+      watch: t("Payments can go up when the interest-only years end. With a variable rate, they can also go up when rates rise.", "Los pagos pueden subir cuando terminan los años de solo intereses. Con una tasa variable, también pueden subir cuando suben las tasas."),
     },
     homeEquityLoan: {
       what: t("All the money at once, with set payments and usually a fixed rate. It's its own product, with its own underwriting and terms.", "Todo el dinero de una vez, con pagos establecidos y normalmente una tasa fija. Es un producto propio, con su propia evaluación y términos."),
@@ -266,8 +275,8 @@ export function productInfo(id: ProductId, locale: Locale): { what: string; watc
       watch: t("If your current rate is low, you give it up on everything you owe.", "Si su tasa actual es baja, la pierde sobre todo lo que debe."),
     },
     firstLienHeloc: {
-      what: t("A credit line that takes the place of your current mortgage.", "Una línea de crédito que toma el lugar de su hipoteca actual."),
-      watch: t("A rate increase hits everything you owe, not just the new cash.", "Un aumento de tasa afecta todo lo que debe, no solo el efectivo nuevo."),
+      what: t("A credit line that takes the place of your current mortgage. The rate can be fixed or variable.", "Una línea de crédito que toma el lugar de su hipoteca actual. La tasa puede ser fija o variable."),
+      watch: t("With a variable rate, an increase hits everything you owe, not just the new cash.", "Con una tasa variable, un aumento afecta todo lo que debe, no solo el efectivo nuevo."),
     },
   };
   return info[id];

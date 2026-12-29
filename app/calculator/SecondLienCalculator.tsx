@@ -34,6 +34,7 @@ import {
   pick,
   productInfo,
   productName,
+  rateTypeName,
 } from "./secondLienText";
 
 // Prints only the results, and only while this calculator is on screen.
@@ -87,6 +88,12 @@ export default function SecondLienCalculator({
     setForm((previous) => ({
       ...previous,
       options: previous.options.includes(id) ? previous.options.filter((item) => item !== id) : [...previous.options, id],
+    }));
+
+  const setRateType = (id: ProductId, type: "fixed" | "variable") =>
+    setForm((previous) => ({
+      ...previous,
+      fixedRates: type === "fixed" ? [...previous.fixedRates.filter((item) => item !== id), id] : previous.fixedRates.filter((item) => item !== id),
     }));
 
   const fieldProps = {
@@ -254,6 +261,22 @@ export default function SecondLienCalculator({
                       </div>
                       <div role="group" aria-label={productName(id, locale)} className={`second-lien-no-print grid content-start gap-3 ${names.length > 2 ? "grid-cols-3" : "grid-cols-2"} md:w-80`}>
                         {names.map((name) => <NumberField key={name} name={name} {...fieldProps} />)}
+                        {interestOnly && (
+                          <fieldset className="col-span-3">
+                            <legend className="mb-1 text-sm font-semibold leading-5 text-slate-800">{t("Type of rate", "Tipo de tasa")}</legend>
+                            <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-300 bg-white p-1">
+                              {(["variable", "fixed"] as const).map((type) => {
+                                const on = form.fixedRates.includes(id) === (type === "fixed");
+                                return (
+                                  <label key={type} className={`flex cursor-pointer items-center justify-center rounded-lg px-3 py-2 text-sm font-semibold focus-within:ring-2 focus-within:ring-blue-400 ${on ? "bg-blue-900 text-white" : "text-slate-700 hover:bg-slate-100"}`}>
+                                    <input type="radio" name={`second-lien-${id}-rate-type`} checked={on} onChange={() => setRateType(id, type)} className="sr-only" />
+                                    {rateTypeName(type, locale)}
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </fieldset>
+                        )}
                       </div>
                     </div>
                   </li>

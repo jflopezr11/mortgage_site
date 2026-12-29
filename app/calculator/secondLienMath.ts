@@ -59,7 +59,11 @@ export const FIELD_RULES = {
 
 export type FieldName = keyof typeof FIELD_RULES;
 export const FIELD_NAMES = Object.keys(FIELD_RULES) as FieldName[];
-export type SecondLienForm = Record<FieldName, string> & { options: ProductId[] };
+export type SecondLienForm = Record<FieldName, string> & {
+  options: ProductId[];
+  /** Credit lines with a fixed rate. Any credit line not listed has a variable rate. */
+  fixedRates: ProductId[];
+};
 
 export const PRODUCT_FIELDS: Record<ProductId, { rate: FieldName; interestOnly?: FieldName; repay: FieldName }> = {
   heloc: { rate: "helocRate", interestOnly: "helocInterestOnly", repay: "helocRepay" },
@@ -96,6 +100,7 @@ export const EXAMPLE_FORM: SecondLienForm = {
   firstLienHelocInterestOnly: "10",
   firstLienHelocRepay: "20",
   options: ["heloc", "homeEquityLoan", "cashOut"],
+  fixedRates: [],
 };
 
 export type FieldError = { code: "required" | "number" | "range" | "integer" | "paymentTooLow"; min: number; max: number };
@@ -122,6 +127,8 @@ export type OptionResult = {
   id: ProductId;
   replacesMortgage: boolean;
   rate: number;
+  /** Credit lines only: they come with either kind of rate. */
+  rateType: "fixed" | "variable" | null;
   /** 0 when full payments start right away. */
   interestOnlyYears: number;
   repayYears: number;
@@ -135,7 +142,7 @@ export type OptionResult = {
   change: number;
   /** This loan's payment once the interest-only years end. */
   later: { payment: number; year: number } | null;
-  /** Credit lines only: the starting total if the rate were higher. */
+  /** Variable rates only: the starting total if the rate were higher. */
   higherRate: { rate: number; totalPayment: number } | null;
   /** Interest to the end of the loan, minus what the current mortgage would cost anyway. */
   extraInterest: number;
@@ -186,6 +193,7 @@ export function calculateSecondLien(form: Partial<Record<string, unknown>>): Sec
   const errors: FieldErrors = {};
   const numbers = {} as Record<FieldName, number | null>;
   const chosen = Array.isArray(form.options) ? form.options : [];
+  const fixedRates = Array.isArray(form.fixedRates) ? form.fixedRates : [];
   const selected = PRODUCT_IDS.filter((id) => chosen.includes(id));
 
   const fail = (name: FieldName, code: FieldError["code"]) => {
@@ -250,12 +258,14 @@ export function calculateSecondLien(form: Partial<Record<string, unknown>>): Sec
     const loanPayment = startingAt(rate);
     const fullPayment = payment(loanAmount, rate, repayYears * 12);
     const loanInterest = loanPayment * interestOnlyYears * 12 + fullPayment * repayYears * 12 - loanAmount;
+    const rateType = !fields.interestOnly ? null : fixedRates.includes(id) ? "fixed" : "variable";
     const higher = rate + VARIABLE_RATE_STRESS_POINTS;
 
     return [{
       id,
       replacesMortgage,
       rate,
+      rateType,
       interestOnlyYears,
       repayYears,
       loanAmount,
@@ -263,7 +273,7 @@ export function calculateSecondLien(form: Partial<Record<string, unknown>>): Sec
       totalPayment: kept + loanPayment,
       change: kept + loanPayment - currentPayment,
       later: interestOnlyYears > 0 ? { payment: fullPayment, year: interestOnlyYears + 1 } : null,
-      higherRate: fields.interestOnly ? { rate: higher, totalPayment: kept + startingAt(higher) } : null,
+      higherRate: rateType === "variable" ? { rate: higher, totalPayment: kept + startingAt(higher) } : null,
       extraInterest: loanInterest - (replacesMortgage ? mortgageInterest : 0),
     }];
   });
