@@ -6,24 +6,25 @@ import type { Locale } from "@/lib/i18n/config";
 import { SITE_URL } from "@/lib/site";
 import type { SecondLienResult } from "./secondLienMath";
 import {
-  assumptionNotes,
-  buildAnswer,
-  enteredText,
+  buildHighlights,
+  changeText,
   formatMoney,
   formatPercent,
-  formatYears,
+  loanText,
   notices,
+  optionNotes,
+  optionTerms,
+  paymentParts,
   pick,
   productName,
-  productNotes,
 } from "./secondLienText";
 
 const escapeHtml = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export function buildResultsEmail(result: SecondLienResult, locale: Locale): { subject: string; html: string; text: string } | null {
-  const answer = buildAnswer(result, locale);
-  if (!answer) return null;
+  const highlights = buildHighlights(result, locale);
+  if (highlights.length === 0) return null;
   const t = (en: string, es: string) => pick(locale, en, es);
   const link = `${SITE_URL}${locale === "es" ? "/es" : ""}/calculator/second-lien`;
   const title = t("Your Second Lien Calculator results", "Sus resultados de la Calculadora de segundo gravamen");
@@ -39,21 +40,17 @@ export function buildResultsEmail(result: SecondLienResult, locale: Locale): { s
       result.mortgageBalance === 0 ? t("None", "Ninguna") : `${formatMoney(result.mortgageBalance)}, ${formatPercent(result.mortgageRate, 3)}`,
     ],
     [t("Cash needed", "Efectivo que necesita"), formatMoney(result.cashNeeded)],
-    [t("Timeline", "Plazo"), formatYears(result.years, locale)],
+    [t("Total you would owe", "Total que debería"), formatMoney(result.totalDebt)],
+    [t("Equity you keep", "Valor que conserva"), formatMoney(result.equityLeft)],
+    [t("Monthly payment today", "Pago mensual actual"), formatMoney(result.currentPayment)],
   ];
-  const labels = [
-    t("Starting monthly payment", "Pago mensual inicial"),
-    t("Added cost", "Costo adicional"),
-    t("Total owed at the end", "Total que debería al final"),
-    t("Equity left", "Valor acumulado restante"),
-  ];
-  const options = result.byCost.map((item) => ({
+  const paymentLabel = t("Starting monthly payment", "Pago mensual inicial");
+  const options = result.options.map((item) => ({
     name: productName(item.id, locale),
-    entered: enteredText(item, locale),
-    values: [item.monthlyPayment, item.addedCost, item.owedAtEnd, item.equityLeft].map(formatMoney),
-    notes: productNotes(item, locale),
+    terms: optionTerms(item, locale),
+    payment: formatMoney(item.totalPayment),
+    lines: [`${paymentParts(item, result, locale)} (${changeText(item.change, locale)})`, loanText(item, result, locale), ...optionNotes(item, result, locale)],
   }));
-  const assumptions = assumptionNotes(result, locale);
 
   const line = (label: string, value: string) =>
     `<tr><td style="padding:4px 12px 4px 0;color:#475569;font-size:14px">${escapeHtml(label)}</td><td style="padding:4px 0;font-size:14px;font-weight:600;text-align:right">${escapeHtml(value)}</td></tr>`;
@@ -65,25 +62,25 @@ export function buildResultsEmail(result: SecondLienResult, locale: Locale): { s
 <h1 style="margin:0 0 6px;font-size:21px;color:#172554">${escapeHtml(title)}</h1>
 ${paragraph(notices.besideAnswer(locale), "font-weight:600;color:#475569;font-size:13px")}
 <div style="border:2px solid #1e3a8a;border-radius:10px;padding:16px;margin-top:16px">
-${paragraph(answer.label, "color:#1e40af;font-size:13px;font-weight:600")}
-<div style="font-size:20px;font-weight:700;color:#172554;margin-bottom:10px">${escapeHtml(answer.title)}</div>
-${answer.points.map((point) => paragraph(point)).join("")}
-${answer.cautions.length ? `<div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:10px 12px;margin-top:10px">${answer.cautions.map((item) => paragraph(item, "font-size:14px;color:#451a03")).join("")}</div>` : ""}
-</div>
-${heading(t("The numbers you entered", "Los números que ingresó"))}
+${highlights
+  .map(
+    (item) => `${paragraph(item.label, "color:#1e40af;font-size:13px;font-weight:600;margin-bottom:2px")}
+<div style="font-size:19px;font-weight:700;color:#172554;margin-bottom:2px">${escapeHtml(item.title)}</div>
+${paragraph(item.detail, "margin-bottom:12px")}`
+  )
+  .join("")}</div>
+${heading(t("Your home", "Su vivienda"))}
 <table role="presentation" style="width:100%;border-collapse:collapse">${inputs.map(([label, value]) => line(label, value)).join("")}</table>
-${heading(t("Your options, lowest added cost first", "Sus opciones, del menor al mayor costo adicional"))}
+${heading(t("Your options", "Sus opciones"))}
 ${options
   .map(
     (option) => `<div style="border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:10px">
 <div style="font-weight:700;font-size:16px;margin-bottom:2px">${escapeHtml(option.name)}</div>
-${paragraph(option.entered, "font-size:13px;color:#475569;margin-bottom:6px")}
-<table role="presentation" style="width:100%;border-collapse:collapse">${option.values.map((value, index) => line(labels[index], value)).join("")}</table>
-${option.notes.map((note) => paragraph(note, "font-size:13px;color:#475569;margin-top:6px")).join("")}</div>`
+${paragraph(option.terms, "font-size:13px;color:#475569;margin-bottom:6px")}
+<table role="presentation" style="width:100%;border-collapse:collapse">${line(paymentLabel, option.payment)}</table>
+${option.lines.map((note) => paragraph(note, "font-size:13px;color:#475569;margin:4px 0 0")).join("")}</div>`
   )
   .join("")}
-${heading(t("How this was worked out", "Cómo se calculó"))}
-${assumptions.map((note) => paragraph(note, "font-size:13px;color:#475569")).join("")}
 <p style="margin:22px 0"><a href="${link}" style="color:#1e40af;font-weight:600">${escapeHtml(t("Try different numbers", "Pruebe con otros números"))}</a></p>
 <div style="border-top:1px solid #cbd5e1;padding-top:14px">
 ${[notices.full(locale), notices.licensing, requested].map((note) => paragraph(note, "font-size:12px;color:#64748b")).join("")}
@@ -93,14 +90,10 @@ ${[notices.full(locale), notices.licensing, requested].map((note) => paragraph(n
     title,
     notices.besideAnswer(locale),
     "",
-    `${answer.label}: ${answer.title}`,
-    ...answer.points,
-    ...answer.cautions,
+    ...highlights.map((item) => `${item.label}: ${item.title}. ${item.detail}`),
     "",
     ...inputs.map(([label, value]) => `${label}: ${value}`),
-    ...options.flatMap((option) => ["", `${option.name} (${option.entered})`, ...option.values.map((value, index) => `  ${labels[index]}: ${value}`), ...option.notes.map((note) => `  ${note}`)]),
-    "",
-    ...assumptions,
+    ...options.flatMap((option) => ["", `${option.name} (${option.terms})`, `  ${paymentLabel}: ${option.payment}`, ...option.lines.map((note) => `  ${note}`)]),
     "",
     link,
     "",

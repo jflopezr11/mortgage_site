@@ -3,9 +3,9 @@ import SecondLienSection from "@/app/calculator/SecondLienSection";
 import { localizedAlternates } from "@/lib/i18n/config";
 import { resultsEmailEnabled } from "@/lib/resultsEmail";
 
-const TITLE = "Calculadora de segundo gravamen: segunda hipoteca, HELOC, HEI o retiro de efectivo | Joshua Lopez";
+const TITLE = "Calculadora de segundo gravamen: HELOC, segunda hipoteca o retiro de efectivo | Joshua Lopez";
 const DESCRIPTION =
-  "Compare una segunda hipoteca, un préstamo sobre el valor acumulado, una HELOC, una HEI, un refinanciamiento con retiro de efectivo y una HELOC en primer gravamen con sus propios números.";
+  "Vea cómo una HELOC, un préstamo sobre el valor acumulado, una segunda hipoteca o un refinanciamiento con retiro de efectivo cambiaría su pago hipotecario mensual.";
 
 export const metadata: Metadata = {
   title: TITLE,

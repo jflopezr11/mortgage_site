@@ -1,126 +1,79 @@
-"use client";
-
-import { Line } from "react-chartjs-2";
-import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  Tooltip,
-  Legend,
-} from "chart.js";
 import type { Locale } from "@/lib/i18n/config";
-import { REPLACES_FIRST_MORTGAGE, type ProductId, type ProductResult } from "./secondLienMath";
-import { formatMoney, pick, productName } from "./secondLienText";
+import type { OptionResult, SecondLienResult } from "./secondLienMath";
+import { formatMoney, formatPercent, pick } from "./secondLienText";
 
-ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
+// Plain HTML bars, so they print cleanly and update as the visitor types.
+// One color per meaning, the same in both pictures.
+const MORTGAGE = "#2563eb";
+const NEW_LOAN = "#e8590c";
+const REPLACEMENT = "#0d9488";
+const EQUITY = "#e2e8f0";
 
-// One color per product, so a product keeps its color no matter which others are shown.
-const PRODUCT_COLORS: Record<ProductId, string> = {
-  secondMortgage: "#257de0",
-  homeEquityLoan: "#f47230",
-  heloc: "#00b894",
-  hei: "#f2a600",
-  cashOut: "#ee7fac",
-  firstLienHeloc: "#008a17",
-};
+const fill = (color: string) => ({ backgroundColor: color, WebkitPrintColorAdjust: "exact" as const, printColorAdjust: "exact" as const });
 
-const SECOND_LIEN_COLOR = "#257de0";
-const FIRST_LIEN_COLOR = "#f47230";
+function Swatch({ color }: { color: string }) {
+  return <span aria-hidden="true" className="h-3 w-3 flex-none rounded-sm" style={fill(color)} />;
+}
 
-/** Added cost per option, cheapest first. Plain HTML so it also prints cleanly. */
-export function AddedCostChart({ items, locale }: { items: ProductResult[]; locale: Locale }) {
-  const largest = Math.max(...items.map((item) => Math.abs(item.addedCost)), 1);
-  const hasSecond = items.some((item) => !REPLACES_FIRST_MORTGAGE[item.id]);
-  const hasFirst = items.some((item) => REPLACES_FIRST_MORTGAGE[item.id]);
-  const legend: [boolean, string, string][] = [
-    [hasSecond, SECOND_LIEN_COLOR, pick(locale, "Keeps your current mortgage", "Conserva su hipoteca actual")],
-    [hasFirst, FIRST_LIEN_COLOR, pick(locale, "Replaces your current mortgage", "Reemplaza su hipoteca actual")],
+/** The whole home as one bar: what is owed now, the new cash, and what is left. */
+export function HomeBar({ result, locale }: { result: SecondLienResult; locale: Locale }) {
+  const parts: [string, number, string][] = [
+    [MORTGAGE, result.mortgageBalance, pick(locale, "You owe now", "Debe ahora")],
+    [NEW_LOAN, result.cashNeeded, pick(locale, "New cash", "Efectivo nuevo")],
+    [EQUITY, Math.max(result.equityLeft, 0), pick(locale, "Equity you keep", "Valor que conserva")],
   ];
-
   return (
     <div>
-      <ul className="mb-4 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600">
-        {legend.map(([shown, color, label]) =>
-          shown ? (
-            <li key={label} className="flex items-center gap-2">
-              <span aria-hidden="true" className="h-3 w-3 flex-none rounded-sm" style={{ backgroundColor: color, WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }} />
-              {label}
-            </li>
-          ) : null
+      <div aria-hidden="true" className="flex h-12 gap-0.5 overflow-hidden rounded-lg">
+        {parts.map(([color, value, label]) =>
+          value > 0 ? <div key={label} className="h-full min-w-[3px] transition-[flex-grow] duration-300 motion-reduce:transition-none" style={{ ...fill(color), flexGrow: value, flexBasis: 0 }} /> : null
         )}
-      </ul>
-      <ul className="space-y-3">
-        {items.map((item) => (
-          <li key={item.id}>
-            <div className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="font-semibold text-slate-800">{productName(item.id, locale)}</span>
-              <span className="font-bold tabular-nums text-slate-900">{formatMoney(item.addedCost)}</span>
-            </div>
-            <div aria-hidden="true" className="mt-1 h-3">
-              <div
-                className="h-3 rounded-r"
-                style={{
-                  width: `${Math.max((Math.max(item.addedCost, 0) / largest) * 100, 0.5)}%`,
-                  backgroundColor: REPLACES_FIRST_MORTGAGE[item.id] ? FIRST_LIEN_COLOR : SECOND_LIEN_COLOR,
-                  WebkitPrintColorAdjust: "exact",
-                  printColorAdjust: "exact",
-                }}
-              />
-            </div>
-          </li>
+      </div>
+      <dl className="mt-3 grid grid-cols-3 gap-2">
+        {parts.map(([color, value, label]) => (
+          <div key={label}>
+            <dt className="flex items-start gap-1.5 text-xs leading-4 text-slate-600"><Swatch color={color} />{label}</dt>
+            <dd className="mt-1 text-base font-bold tabular-nums text-slate-900 sm:text-lg">{formatMoney(value)}</dd>
+            <dd className="text-xs tabular-nums text-slate-500">{formatPercent((value / result.homeValue) * 100, 1)}</dd>
+          </div>
         ))}
-      </ul>
+      </dl>
     </div>
   );
 }
 
-/** Home value minus everything owed on it, year by year. */
-export function EquityChart({ items, locale }: { items: ProductResult[]; locale: Locale }) {
-  const years = items[0]?.equityByYear.length ?? 0;
-  const data = {
-    labels: Array.from({ length: years }, (_, year) => (year === 0 ? pick(locale, "Today", "Hoy") : `${pick(locale, "Year", "Año")} ${year}`)),
-    datasets: items.map((item) => ({
-      label: productName(item.id, locale),
-      data: item.equityByYear.map((value) => Math.round(value)),
-      borderColor: PRODUCT_COLORS[item.id],
-      backgroundColor: PRODUCT_COLORS[item.id],
-      borderWidth: 2,
-      pointRadius: years > 12 ? 0 : 3,
-      pointHoverRadius: 6,
-      tension: 0,
-    })),
-  };
-  const options = {
-    responsive: true,
-    maintainAspectRatio: false,
-    interaction: { mode: "index" as const, intersect: false },
-    plugins: {
-      legend: { position: "bottom" as const, labels: { usePointStyle: true, boxHeight: 8 } },
-      tooltip: {
-        callbacks: {
-          label: (context: { dataset: { label?: string }; parsed: { y: number } }) =>
-            `${context.dataset.label ?? ""}: ${formatMoney(context.parsed.y)}`,
-        },
-      },
-    },
-    scales: {
-      x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 16 } },
-      y: {
-        grid: { color: "#e2e8f0" },
-        ticks: { callback: (value: number | string) => formatMoney(Number(value)) },
-      },
-    },
-  };
-
+export function PaymentLegend({ result, locale }: { result: SecondLienResult; locale: Locale }) {
+  const items: [boolean, string, string][] = [
+    [result.currentPayment > 0, MORTGAGE, pick(locale, "Mortgage you have now", "La hipoteca que tiene ahora")],
+    [result.options.some((item) => !item.replacesMortgage), NEW_LOAN, pick(locale, "New loan added", "Préstamo nuevo que se agrega")],
+    [result.options.some((item) => item.replacesMortgage), REPLACEMENT, pick(locale, "New loan that replaces your mortgage", "Préstamo nuevo que reemplaza su hipoteca")],
+  ];
   return (
-    <div
-      className="h-80 sm:h-96"
-      role="img"
-      aria-label={pick(locale, "Line chart of home equity left each year for every option. The end values are in the comparison above.", "Gráfica del valor acumulado restante cada año por opción. Los valores finales están en la comparación anterior.")}
-    >
-      <Line data={data} options={options} />
+    <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600">
+      {items.map(([shown, color, label]) => (shown ? <li key={label} className="flex items-center gap-2"><Swatch color={color} />{label}</li> : null))}
+    </ul>
+  );
+}
+
+/** One payment bar. Without an option it shows today's payment. `scale` is the largest payment on screen. */
+export function PaymentBar({ item, result, scale }: { item?: OptionResult; result: SecondLienResult; scale: number }) {
+  const today = result.currentPayment;
+  const parts: [string, number][] = !item
+    ? [[MORTGAGE, today]]
+    : item.replacesMortgage
+      ? [[REPLACEMENT, item.loanPayment]]
+      : [[MORTGAGE, today], [NEW_LOAN, item.loanPayment]];
+  return (
+    <div aria-hidden="true" className="flex h-7 gap-0.5">
+      {parts.map(([color, value], index) =>
+        value > 0 ? (
+          <div
+            key={color}
+            className={`h-full transition-[width] duration-300 motion-reduce:transition-none ${index === parts.length - 1 ? "rounded-r" : ""}`}
+            style={{ ...fill(color), width: `${(value / Math.max(scale, 1)) * 100}%` }}
+          />
+        ) : null
+      )}
     </div>
   );
 }

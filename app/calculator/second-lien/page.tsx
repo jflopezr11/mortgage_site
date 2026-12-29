@@ -3,9 +3,9 @@ import SecondLienSection from "../SecondLienSection";
 import { localizedAlternates } from "@/lib/i18n/config";
 import { resultsEmailEnabled } from "@/lib/resultsEmail";
 
-const TITLE = "Second Lien Calculator: Second Mortgage, HELOC, HEI or Cash-Out | Joshua Lopez";
+const TITLE = "Second Lien Calculator: HELOC, Home Equity Loan or Cash-Out | Joshua Lopez";
 const DESCRIPTION =
-  "Compare a second mortgage, home equity loan, HELOC, home equity investment, cash-out refinance and first-lien HELOC using your own numbers.";
+  "See how a HELOC, home equity loan, second mortgage or cash-out refinance would change your monthly mortgage payment.";
 
 export const metadata: Metadata = {
   title: TITLE,
